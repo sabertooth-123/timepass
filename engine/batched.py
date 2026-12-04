@@ -11,8 +11,8 @@ from .common import Req, pick, run_chunk
 # this is used to find each row's max, mark their position equal to 1
 def pick_rows(logits):
     m = logits.max(dim=-1, keepdim=True).values
-    return (logits == m).nonzero()[:, 1]  # tie-safe
-
+    idx = torch.arange(logits.shape[-1], device=logits.device)
+    return torch.where(logits == m, idx, logits.shape[-1]).min(dim=-1).values.tolist()
 
 # TODO: pad_and_cat(reqs) -> per-layer (K_j, V_j) batch tensors, L
 
@@ -65,6 +65,7 @@ class BatchedEngine(BaselineEngine):
         out = self.model(input_ids=ids, position_ids=pos, attention_mask=mask
                             , past_key_values=cache, use_cache=True)
         toks = pick_rows(out.logits[:, -1, :])
+        assert len(toks) == len(decoders)
         write_back(decoders, out.past_key_values, lens, L)
         return toks
     def step(self, arrivals, emit):
