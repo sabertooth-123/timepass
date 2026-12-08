@@ -55,9 +55,9 @@ def write_back(reqs, cache, lens, L):
 
 class BatchedEngine(BaselineEngine):
     def __init__(self, model, batch_decode=True, **kw):
-     super().__init__(model, **kw)
-     self.batch_decode = batch_decode
-     self.stats = {"batch": Counter(), "chunk": Counter(), "step_ms": []}
+        super().__init__(model, **kw)
+        self.batch_decode = batch_decode
+        self.stats = {"batch": Counter(), "chunk": Counter(), "step_ms": []}
 
     @torch.no_grad()
     def decode_batch(self, decoders):
@@ -73,9 +73,9 @@ class BatchedEngine(BaselineEngine):
         return toks
 
     def step(self, arrivals, emit):
-     t0 = time.perf_counter()
-     self._step(arrivals, emit)
-     self.stats["step_ms"].append((time.perf_counter() - t0) * 1e3)
+        t0 = time.perf_counter()
+        self._step(arrivals, emit)
+        self.stats["step_ms"].append((time.perf_counter() - t0) * 1e3)
 
     def _step(self, arrivals, emit):
         for r in arrivals:
@@ -101,6 +101,7 @@ class BatchedEngine(BaselineEngine):
 
         if pf_req is not None:
             ids = pf_req.prompt[pf_req.pf: pf_req.pf + self.chunk]
+            self.stats["chunk"][len(ids)] += 1
             logits = run_chunk(self.model, ids, pf_req.cache, self.device)
             pf_req.pf += len(ids)
             if pf_req.pf >= len(pf_req.prompt):
