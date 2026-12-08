@@ -1,6 +1,7 @@
 """Batched decode engine: padded batched decode + baseline-style prefill.
 Ablation switch batch_decode=False gives baseline (one-forward-per-decoder) behaviour."""
-from pyclbr import Class
+import time
+from collections import Counter
 
 import torch
 import torch.nn.functional as F
@@ -54,11 +55,13 @@ def write_back(reqs, cache, lens, L):
 
 class BatchedEngine(BaselineEngine):
     def __init__(self, model, batch_decode=True, **kw):
-        super().__init__(model, **kw)
-        self.batch_decode = batch_decode
+     super().__init__(model, **kw)
+     self.batch_decode = batch_decode
+     self.stats = {"batch": Counter(), "chunk": Counter(), "step_ms": []}
 
     @torch.no_grad()
     def decode_batch(self, decoders):
+        self.stats["batch"][len(decoders)] += 1
         kv_pairs, L, lens = pad_and_cat(decoders)
         cache = build_cache(kv_pairs)
         ids, pos, mask = build_inputs(decoders, lens, L, device=self.device)
@@ -68,7 +71,13 @@ class BatchedEngine(BaselineEngine):
         assert len(toks) == len(decoders)
         write_back(decoders, out.past_key_values, lens, L)
         return toks
+
     def step(self, arrivals, emit):
+     t0 = time.perf_counter()
+     self._step(arrivals, emit)
+     self.stats["step_ms"].append((time.perf_counter() - t0) * 1e3)
+
+    def _step(self, arrivals, emit):
         for r in arrivals:
             self.queue.append(Req(r))
         while len(self.active) < self.max_active and self.queue:
@@ -85,6 +94,7 @@ class BatchedEngine(BaselineEngine):
                 emit(r.id, r.last)
         else:
             for r in decoders:
+                self.stats["batch"][1] += 1
                 r.last = pick(run_chunk(self.model, [r.last], r.cache, device=self.device))
                 r.toks += 1
                 emit(r.id, r.last)

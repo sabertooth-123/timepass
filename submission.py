@@ -8,6 +8,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from engine.baseline import BaselineEngine
 
 
+from engine.batched import BatchedEngine
+
 def make_engine(context, variant):
-    # variants "optimized" and "ablation" will be added with BatchedEngine
-    return BaselineEngine(context.target, device=context.device, max_active=context.max_active)
+    kw = dict(max_active=context.max_active, device=context.device)
+    if variant == "optimized":
+        return BatchedEngine(context.target, **kw)
+    if variant == "ablation":
+        return BatchedEngine(context.target, batch_decode=False, **kw)
+    raise ValueError(variant)
