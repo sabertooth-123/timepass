@@ -86,3 +86,52 @@ Setting for "applicability": one T4, Qwen2.5-1.5B fp16, at most 8 active request
 
 **Operational pitfall**
 A reused prefix chunk must have been computed with the same shape as the oracle's chunk. A request's partial last chunk (for example 72 tokens of a 200-token prompt) has a different shape from the 128-token chunk the oracle uses for a longer prompt with the same first tokens, so reusing it can flip a near-tied token and an inexact request voids the trace's latency points.
+
+
+
+## 2026-12-06: rare token flips in batched decode (near-ties)
+
+**Source / measurement (Colab T4, fp16, transformers 5.15.1)**
+- Robustness run: 12 random traces (seeds 100 to 105, one Burst-style and one Pressure-style per seed, 3828 tokens in total, short and long prompts, mixed output lengths). 10 traces exact, 2 traces had one wrong request each: `y101_p15` (prompt 2 tokens, first wrong token at index 3, oracle top-2 gap 0.0) and `x103_4` (prompt 7 tokens, first wrong token at index 3, gap 0.016).
+- A 768-token request batched with each of those two short requests showed logit differences of 0.016 to 0.028 only, so heavy padding is not the cause.
+- Same request copied 1, 2, 4, 8 times in one batch, compared with the single-request path: n=1 gives exactly 0.0 (so the mask and position path is exact), n=2, 4, 8 give 0.016 to 0.031, and every copy in a batch gets the same difference.
+- Drift check: on an exact cache a single-row recompute matches the oracle exactly (0.0 at step 0). After a few batched steps the stored K/V values are slightly different, and a single-row recompute on that cache is off by 0.016 to 0.047, the same size as the batched logits (worst case 0.047 for both).
+- Top-2 gap distribution of the oracle's tokens (gap <= 0.0 / 0.02 / 0.05): public Burst 1 / 1 / 6 of 288 tokens, public Pressure 3 / 4 / 10 of 320, random traces 9 / 23 / 38 of 3828.
+
+**Claim**
+Running 2 or more rows in one forward changes the matrix-multiply kernel shape, which changes the last bits of the fp16 result. The error is small (one or two fp16 steps of the logits, if the top logits are in the 16 to 32 range that step is about 0.0156) and does not depend on padding. It only changes the chosen token when the top two logits are within about 0.03 of each other, which is roughly 1% of tokens. We saw 2 flips in 3828 tokens (about 0.05% per token), so about 1 random trace in 7 had a flip. All public runs so far were exact. The error cannot be removed by re-running a flagged row alone, because the cache built by earlier batched steps already carries the drift.
+
+**Design effect**
+Accept the risk for now. Rejected options: per-row linear layers (exact, but reads the weights once per row again and loses the batching gain), and replaying a flagged row's generated tokens one by one from the exact prompt cache (exact, but stalls that row for many steps and would ruin the Pressure worst gap). Next: measure the failure rate on more random traces (seeds 106 to 135).
+
+## 2026-12-08: three-variant results on the public traces and what they imply
+
+**Source / measurement (Colab T4, 3 timed trials each, every request exact = 1.0 in all 18 runs)**
+
+| Workload | Metric | Baseline | Optimized (batched) | Ablation (batching off) |
+|---|---|---|---|---|
+| Burst | p95 TTFT | 10136 ms | 3195 ms | 9761 ms |
+| Burst | makespan | 14000 ms | 4550 ms | 13899 ms |
+| Pressure | p95 TTFT | 14534 ms | 4505 ms | 14394 ms |
+| Pressure | makespan | 16145 ms | 5721 ms | 15973 ms |
+| Pressure | p95 worst gap | 474 ms | 154 ms | 476 ms |
+
+Medians of 3. Optimized trials ranged 2898 to 3218 ms (Burst p95 TTFT) and 117 to 159 ms (Pressure worst gap). Peak allocated memory about 3331 MiB (Burst) and 3448 MiB (Pressure) for the optimized engine.
+
+**Claim**
+Batching the decode forwards is the whole gain: the ablation (same engine code with batching switched off) is within a few percent of the baseline on every metric, while the optimized variant is about 2.8x to 3.2x faster. The baseline itself varies from session to session on the same T4 (Burst p95 TTFT was 8983 ms on 12-04 and 10136 ms now), so comparisons must be made inside one session.
+
+**Design effect**
+With a score formula of the form min(1, baseline / (2 x ours)), the optimized numbers are already about 1.5x past the full-score point for both Burst p95 TTFT and the Pressure worst gap, and far inside the makespan and Pressure TTFT limits (125% of baseline). More speed gives nothing on the public traces, so the remaining risk is exactness on other traces. Prefix caching therefore moves down the list: it saves 8 of 30 prefill chunks in Burst and 4 of 52 in Pressure, but adds new exactness risk. Priorities are now the failure-rate measurement, the practice run, and the deliverables.
+
+## 2026-12-08: T4 profile of decode, prefill and batched decode (to fill in after the GPU run)
+
+**Source / measurement**
+Command: `from scripts.profile_t4 import profile; profile(model, ids, ctx=256)` and `ctx=512`, in a Colab T4 session. Timing uses CUDA events with one synchronize per loop, so host-device syncs do not distort it. Tensor shapes: decode input [1, 1] and [n, 1] with a KV cache of length ctx, prefill input [1, 128] with an empty cache. Engine counters (batch size, chunk size, step time) come from `BatchedEngine.stats` after a replay.
+Results: _(paste the printed lines here: decode b=1, prefill 128, decode b=2/4/8 with and without padding cost, weights in GiB, batch-size and chunk-size counts, median and p95 step time)_
+
+**Claim**
+_(Expected, to be checked against the numbers: a decode step is close to the cost of reading 3.1 GiB of weights from memory (about 10 ms at 320 GB/s) plus launch overhead, batched decode stays nearly flat from 1 to 8 rows, and a 128-token prefill chunk costs several times a decode step.)_
+
+**Design effect**
+_(Fill in: for example the step-time budget that decides how large a prefill chunk can be, or whether padding and cache rebuilding is a big enough share of the batched step to optimize.)_
