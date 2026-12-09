@@ -2,6 +2,8 @@
 Ablation switch batch_decode=False gives baseline (one-forward-per-decoder) behaviour."""
 import time
 from collections import Counter
+from contextlib import nullcontext
+from .exact import exact_ops
 
 import torch
 import torch.nn.functional as F
@@ -54,9 +56,11 @@ def write_back(reqs, cache, lens, L):
 # TODO: BatchedEngine (prefill stays as in BaselineEngine; decode_batch wires the above together)
 
 class BatchedEngine(BaselineEngine):
-    def __init__(self, model, batch_decode=True, **kw):
+    def __init__(self, model, batch_decode=True, exact_decode=True, **kw):
         super().__init__(model, **kw)
         self.batch_decode = batch_decode
+        self.exact_decode = exact_decode
+        self.n_rep = model.config.num_attention_heads // model.config.num_key_value_heads
         self.stats = {"batch": Counter(), "chunk": Counter(), "step_ms": []}
 
     @torch.no_grad()
@@ -65,8 +69,10 @@ class BatchedEngine(BaselineEngine):
         kv_pairs, L, lens = pad_and_cat(decoders)
         cache = build_cache(kv_pairs)
         ids, pos, mask = build_inputs(decoders, lens, L, device=self.device)
-        out = self.model(input_ids=ids, position_ids=pos, attention_mask=mask
-                            , past_key_values=cache, use_cache=True)
+        ctx = exact_ops(self.n_rep, [l + 1 for l in lens]) if self.exact_decode else nullcontext()
+        with ctx:
+            out = self.model(input_ids=ids, position_ids=pos, attention_mask=mask,
+                             past_key_values=cache, use_cache=True)
         toks = pick_rows(out.logits[:, -1, :])
         assert len(toks) == len(decoders)
         write_back(decoders, out.past_key_values, lens, L)
