@@ -1,0 +1,135 @@
+{
+  "burst": {
+    "baseline": [
+      {
+        "exact": 1.0,
+        "p95_ttft": 9686.6,
+        "makespan": 13412.4,
+        "peak_mib": 3071
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 9672.1,
+        "makespan": 13284.1,
+        "peak_mib": 3071
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 9591.4,
+        "makespan": 13313.6,
+        "peak_mib": 3071
+      }
+    ],
+    "optimized": [
+      {
+        "exact": 1.0,
+        "p95_ttft": 8203.4,
+        "makespan": 11466.6,
+        "peak_mib": 3342
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 7713.3,
+        "makespan": 11509.4,
+        "peak_mib": 3342
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 6949.2,
+        "makespan": 10775.4,
+        "peak_mib": 3342
+      }
+    ],
+    "ablation": [
+      {
+        "exact": 1.0,
+        "p95_ttft": 8971.9,
+        "makespan": 13113.2,
+        "peak_mib": 3071
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 8974.4,
+        "makespan": 12848.5,
+        "peak_mib": 3071
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 9140.1,
+        "makespan": 12878.7,
+        "peak_mib": 3071
+      }
+    ]
+  },
+  "pressure": {
+    "baseline": [
+      {
+        "exact": 1.0,
+        "p95_ttft": 13652.9,
+        "makespan": 15557.6,
+        "p95_worst_gap": 393.0,
+        "peak_mib": 3084
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 13779.6,
+        "makespan": 15302.0,
+        "p95_worst_gap": 450.9,
+        "peak_mib": 3084
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 13637.8,
+        "makespan": 15160.0,
+        "p95_worst_gap": 442.8,
+        "peak_mib": 3084
+      }
+    ],
+    "optimized": [
+      {
+        "exact": 1.0,
+        "p95_ttft": 11421.6,
+        "makespan": 13075.2,
+        "p95_worst_gap": 358.1,
+        "peak_mib": 3461
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 11321.7,
+        "makespan": 12928.0,
+        "p95_worst_gap": 373.2,
+        "peak_mib": 3461
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 11268.3,
+        "makespan": 13088.2,
+        "p95_worst_gap": 366.5,
+        "peak_mib": 3461
+      }
+    ],
+    "ablation": [
+      {
+        "exact": 1.0,
+        "p95_ttft": 13719.2,
+        "makespan": 15248.3,
+        "p95_worst_gap": 500.3,
+        "peak_mib": 3084
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 13644.4,
+        "makespan": 15158.6,
+        "p95_worst_gap": 468.1,
+        "peak_mib": 3084
+      },
+      {
+        "exact": 1.0,
+        "p95_ttft": 13710.5,
+        "makespan": 15231.6,
+        "p95_worst_gap": 487.8,
+        "peak_mib": 3084
+      }
+    ]
+  }
+}
