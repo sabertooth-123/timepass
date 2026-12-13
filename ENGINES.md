@@ -56,6 +56,7 @@ the fresh baseline (and < 236 ms). A trace earns latency points only if every re
 - **Earlier pressure session:** cap5-batched gap 306 ms, Burst 8.91 s; cap4-serial gap 261 ms.
 
 ## v4 — Hybrid (best measured)
+- `make_engine(context, "optimized")` now selects v4. Seeded validation combined traces 1–36 from the timing session with traces 37–60 from a second T4 session. The public timing medians below come from the first session.
 - **Design:** v3 with decode_limit 2, oldest-waiting stream decoded first, and switches to exact batched decode when nobody is queued and at most one prefill is pending.
 - **Results (scheduler session):** Burst TTFT 10.66 s, makespan 12.84 s; Pressure TTFT 13.21 s, makespan 14.80 s, gap 140.4 ms. Score 58.56/70 (Burst 8.56, Pressure 20). Seeded: 60/60 traces, 812/812 requests, 18,803/18,803 tokens exact.
 - **Weakness:** Burst. Requests are blocked from emitting their first token while 2 others decode (≈ 5.5 s of the worst TTFT).
