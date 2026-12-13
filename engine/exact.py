@@ -34,11 +34,14 @@ def _make_sdpa(n_rep, keeps):
     def sdpa(q, k, v, attn_mask=None, **kw):
         if q.shape[0] == 1:
             return _orig_sdpa(q, k, v, attn_mask=attn_mask, **kw)
+        # Transformers expands KV to all query heads only on the masked path;
+        # with no mask (equal-length rows) it keeps the native KV heads.
+        head_stride = n_rep if k.shape[1] == q.shape[1] else 1
         outs = []
         for i in range(q.shape[0]):
             keep = keeps[i]                                   # real key length of row i
-            ki = k[i:i + 1, ::n_rep, -keep:, :].contiguous()  # undo repeat_kv, drop padding
-            vi = v[i:i + 1, ::n_rep, -keep:, :].contiguous()
+            ki = k[i:i + 1, ::head_stride, -keep:, :].contiguous()  # undo repeat_kv, drop padding
+            vi = v[i:i + 1, ::head_stride, -keep:, :].contiguous()
             outs.append(_orig_sdpa(q[i:i + 1], ki, vi, attn_mask=None, dropout_p=0.0,
                                    scale=kw.get("scale"), is_causal=False, enable_gqa=True))
         return torch.cat(outs, dim=0)
